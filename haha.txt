@@ -1,0 +1,701 @@
+COMMANSDS TO GET OUTPUT:
+sudo su - hduser
+password
+start-dfs.sh
+start-yarn.sh
+hdfs dfs -rm -r -f /output_p2
+hdfs dfs -put -f input2.txt /
+hadoop jar /usr/local/hadoop/share/hadoop/tools/lib/hadoop-streaming-*.jar -files ./mapper2.py,./reducer2.py -mapper "python3 mapper2.py" -reducer "python3 reducer2.py" -input /input2.txt -output /output_p2
+hdfs dfs -cat /output_p2/part-00000
+
+SIMPLE COMMAND:
+find / -name "hadoop-streaming*.jar" 2>/dev/null
+After this u can copy the last line ending with hadoop-streaming-3.3.4.jar
+Then use the -files to define files mapper, reducer  and input txt
+
+PROGRAM 1: MapReduce Word Count
+1. input.txt
+Global Academy of Technology (GAT), established in the year 2001,
+is one of the most sought-after engineering and management colleges
+in Bangalore, Karnataka. Located in a sprawling campus of 10-acre
+land, GAT is a campus ideal for students to hone their academic
+in an atmosphere of optimism. The institute is vibrant with;
+GAT provides ample opportunities for students to co-curricular and
+extra-curricular activities for the students. The campus brings with
+more than 3500 students and 300 experienced staff involved in
+active teaching and learning process. Academics is supplemented
+with mentoring, peer learning and counselling to ensure holistic
+development of students. GAT has academic alliances with
+various institutions, industries, and research organizations to
+provide industry perspective to the students.
+2. mapper.py
+import sys
+
+# Input comes from STDIN (standard input)
+for line in sys.stdin:
+    # Remove leading and trailing whitespace
+    line = line.strip()
+
+    # Split the line into words
+    words = line.split()
+
+    # Increase counters
+    for word in words:
+        # Write the results to STDOUT (standard output)
+        # Emit the output key-value pair for the reducer
+        print('%s\t%s' % (word, 1))
+3. reducer.py
+#!/usr/bin/env python
+"""reducer.py"""
+
+from operator import itemgetter
+import sys
+
+current_word = None
+current_count = 0
+word = None
+
+# Input comes from STDIN
+for line in sys.stdin:
+    # Remove leading and trailing whitespace
+    line = line.strip()
+
+    # Parse the input received from mapper.py
+    word, count = line.split('\t', 1)
+
+    # Convert count (currently a string) to int
+    try:
+        count = int(count)
+    except ValueError:
+        # Count was not a number, so silently ignore/discard this line
+        continue
+
+    # This works because Hadoop sorts mapper output by key
+    # (word) before it is passed to the reducer
+    if current_word == word:
+        current_count += count
+    else:
+        if current_word:
+            # Write result to STDOUT
+            print('%s\t%s' % (current_word, current_count))
+        current_count = count
+        current_word = word
+
+# Do not forget to output the last word if needed
+if current_word == word:
+    print('%s\t%s' % (current_word, current_count))
+
+
+PROGRAM 2: MapReduce Average Salary
+1. input.txt
+1, John Doe, 50000
+2, Jane Smith, 60000
+3, Bob Johnson, 70000
+4, Susan Williams, 55000
+5, Tom Davis, 65000
+6, Emily Brown, 75000
+7, Michael Lee, 45000
+8, Kelly Green, 55000
+9, David Kim, 80000
+10, Michelle Wong, 90000
+2. mapper.py
+#!/usr/bin/env python
+import sys
+
+for line in sys.stdin:
+    fields = line.strip().split(',')
+    if len(fields) != 3:
+        continue
+
+    try:
+        salary = int(fields[2])
+        print(f'{salary}\t1')
+    except ValueError:
+        continue
+3. reducer.py
+import sys
+
+total_salary = 0
+employee_count = 0
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+
+    try:
+        salary, count = line.split('\t', 1)
+        total_salary += int(salary) * int(count)
+        employee_count += int(count)
+    except ValueError:
+        continue
+
+if employee_count > 0:
+    average_salary = total_salary / employee_count
+    print(f'Average Salary : {average_salary:.2f}')
+Output
+Terminal output: Average salary : 64500.00
+
+
+PROGRAM 3: MapReduce Maximum Salary
+1. input.txt
+Abhay Engineering 75000
+Bindu Sales 60000
+Chahan Engineering 85000
+Dheegan Sales 45000
+Eeshwar Marketing 90000
+Ganesh Engineering 100000
+2. mapper.py
+import sys
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+
+    columns = line.split()
+
+    if len(columns) == 3:
+        salary = columns[2]
+        print(f'None\t{salary}')
+3. reducer.py
+import sys
+
+max_salary = 0
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+
+    try:
+        key, value = line.split('\t', 1)
+        salary = int(value)
+
+        if salary > max_salary:
+            max_salary = salary
+    except ValueError:
+        continue
+
+print(f'Max Salary : {max_salary}')
+Output
+Terminal output: Max Salary : 100000
+
+
+
+PROGRAM 4 :PRINTING YEAR WISE SALES
+INPU.TXT
+2018 Jan 10000
+2018 Feb 12000
+2018 Mar 15000
+2019 Jan 20000
+2019 Feb 22000
+2019 mAR 25000
+2020 Jan 30000
+2020 Feb 32000
+2020 Mar 35000
+2018 gyu 500000
+2019 uty 750000
+
+MAPPER
+import sys
+
+VALID_MONTHS={'Jan','Feb','MAr'',Apr','May','Jun'',Jul'',Aug'',Sep','Oct','Nov','Dec'}
+for line in sys.stdin:
+    line=line.strip()
+    if not line:
+       continue
+
+   parts=line.split()
+  
+  if len(parts)==3:
+     year, month,sales=parts[0],parts[1],parts[2]
+
+     if month in VALID_MONTHS:
+       try:
+           sales_value=int(sales)
+           print(f"{year}\t{sales_value}")
+       except ValueError:
+           continue
+
+REDUCER
+#!/usr/bin/env python3
+
+import sys
+
+current_year = None
+total_sales = 0
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        year, sales = line.split('\t', 1)
+        sales = int(sales)
+    except ValueError:
+        continue
+
+    if current_year == year:
+        total_sales += sales
+    else:
+        # Output total for previous year when key changes
+        if current_year is not None:
+            print(f"{current_year}\t{total_sales}")
+
+        current_year = year
+        total_sales = sales
+
+# Output the last year's accumulated total
+if current_year is not None:
+    print(f"{current_year}\t{total_sales}")
+
+
+TERMINAL OUTPUT
+2018	22000
+2019	42000
+2020	62000
+
+PROGRAM 5: INVERTED INDEX
+INPUT.TXT
+doc1 apple banana
+doc2 banana orange
+doc3 apple mango
+doc4 banana apple
+
+MAPPER.PY
+#!/usr/bin/env python3
+
+import sys
+
+def mapper():
+
+    for line in sys.stdin:
+
+        line = line.strip()
+
+        if not line:
+            continue
+
+        # Split into document name and its text content
+        try:
+            document, words = line.split(" ", 1)
+        except ValueError:
+            continue
+
+        word_list = words.split()
+
+        for word in word_list:
+            # Emit word and document separated by a tab
+            print(f"{word}\t{document}")
+
+if __name__ == "__main__":
+   mapper()
+
+
+REDUCER.PY
+   
+#!/usr/bin/env python3
+
+import sys
+
+def reducer():
+    current_word = None
+    doc_list = []
+
+    for line in sys.stdin:
+        line = line.strip()
+
+        if not line:
+            continue
+
+        try:
+            word, document = line.split("\t", 1)
+        except ValueError:
+            continue
+
+        if current_word == word:
+            doc_list.append(document)
+        else:
+            if current_word is not None:
+                # Remove duplicate document names and sort them
+                unique_docs = sorted(set(doc_list))
+                print(f"{current_word}:{','.join(unique_docs)}")
+
+            current_word = word
+            doc_list = [document]
+
+    # Print the last word's documents
+    if current_word is not None:
+        unique_docs = sorted(set(doc_list))
+        print(f"{current_word}:{','.join(unique_docs)}")
+
+
+if __name__ == "__main__":
+   reducer()
+   
+   
+   
+   
+   
+   
+   
+PROGRAM 6: WORD COUNT USING SPARK SHELL
+   
+Input File (bdapgm6.txt):
+   This is a mistake. Here, we'll refer to some time-honored typesetting conventions, with an emphasis on readability.
+   
+   Step 1: Start Hadoop HDFS and upload input file to HDFS
+   start-dfs.sh
+   Hdfs getconf-confkeyfs.defaultFS
+   jps
+   hdfs dfs -put bdapgm6.txt /
+   hdfs dfs -ls /
+   
+   Step 2: Launch Spark Shell
+   spark-shell
+   
+   Step 3: Load the text file from HDFS into an RDD (using port 9000)
+   var linesRDD = sc.textFile("hdfs://localhost:9000/bdapgm6.txt")
+   linesRDD.collect
+   
+   Step 4: Split lines into individual words
+   var wordsRDD = linesRDD.flatMap(_.split(" "))
+   wordsRDD.collect
+   
+   Step 5: Convert each word into a key-value pair
+   var wordsKvRdd = wordsRDD.map((_, 1))
+   wordsKvRdd.collect
+   
+   Step 6: Group by key and aggregate word counts
+   var wordCounts = wordsKvRdd.reduceByKey(_ + _)
+   wordCounts.collect
+   
+   Step 7: Save the output to HDFS
+   wordCounts.saveAsTextFile("hdfs://localhost:9000/output6_run1")
+   
+   Step 8: Exit Spark Shell and verify output
+   :quit
+   hdfs dfs -ls /output6_run1
+   hdfs dfs -cat /output6_run1/part-00000
+   (Or open http://localhost:9870 -> Utilities -> Browse the file system -> output6_run1 -> part-00000)
+PROGRAM 7:AGGLOMERATIVE HIERARCHIAL
+#Step 1. Generate the CSV in Colab
+
+import numpy as np 
+import pandas as pd
+np.random.seed(42) n_samples = 1000
+cluster_1 = np.random.multivariate_normal([25, 20], [[30, 0], [0, 30]], 200)
+cluster_2 = np.random.multivariate_normal([25, 80], [[30, 0], [0, 30]], 200)
+cluster_3 = np.random.multivariate_normal([55, 50], [[40, 0], [0, 40]], 200)
+cluster_4 = np.random.multivariate_normal([85, 20], [[30, 0], [0, 30]], 200)
+cluster_5 = np.random.multivariate_normal([85, 85], [[30, 0], [0, 30]], 200)
+data_points = np.vstack([cluster_1, cluster_2, cluster_3, cluster_4, cluster_5]) income = np.clip(data_points[:, 0], 15, 140)
+spending = np.clip(data_points[:, 1], 1, 100)
+df = pd.DataFrame({
+"CustomerID": range(1, n_samples + 1),
+"Genre": np.random.choice(["Male", "Female"], n_samples), "Age": np.random.randint(18, 70, n_samples),
+"Annual Income (k$)": np.round(income, 2),
+"Spending Score (1-100)": np.round(spending, 2),
+})
+df.to_csv(
+"hierarchical-clustering-with-python-and-scikit-learn-shopping-data.csv", index=False,
+)
+df.to_csv("Mall_customers.csv", index=False) print("CSV files ready in Colab!")
+#Step 2. Agglomerative Hierarchical Clustering + Dendrogram import matplotlib.pyplot as plt
+import numpy as np import pandas as pd
+import scipy.cluster.hierarchy as shc
+from sklearn.cluster import AgglomerativeClustering
+
+customer_data = pd.read_csv(
+"hierarchical-clustering-with-python-and-scikit-learn-shopping-data.csv"
+)
+data = customer_data.iloc[:, 3:5].values
+
+plt.figure(figsize=(10, 7))
+plt.title("Customer Dendrograms")
+dend = shc.dendrogram(shc.linkage(data, method="ward")) plt.show()
+
+cluster = AgglomerativeClustering(
+n_clusters=5, metric="euclidean", linkage="ward"
+)
+labels_ = cluster.fit_predict(data)
+
+plt.figure(figsize=(10, 7))
+plt.scatter(data[:, 0], data[:, 1], c=cluster.labels_, cmap="rainbow") plt.xlabel("Annual Income")
+plt.ylabel("Spending Score")
+plt.title("Agglomerative Clustering") plt.show()
+
+PROGRAM 8:OPTICS ALGORITHMS
+   
+#Step 1 : Generate Mall_customers.csv in Colab import numpy as np
+import pandas as pd
+
+np.random.seed(42) n_samples = 1000
+cluster_1 = np.random.multivariate_normal([25, 20], [[30, 0], [0, 30]], 200)
+cluster_2 = np.random.multivariate_normal([25, 80], [[30, 0], [0, 30]], 200)
+cluster_3 = np.random.multivariate_normal([55, 50], [[40, 0], [0, 40]], 200)
+cluster_4 = np.random.multivariate_normal([85, 20], [[30, 0], [0, 30]], 200)
+cluster_5 = np.random.multivariate_normal([85, 85], [[30, 0], [0, 30]], 200)
+data_points = np.vstack([cluster_1, cluster_2, cluster_3, cluster_4, cluster_5]) income = np.clip(data_points[:, 0], 15, 140)
+spending = np.clip(data_points[:, 1], 1, 100)
+
+df = pd.DataFrame({
+"CustomerID": range(1, n_samples + 1),
+"Genre": np.random.choice(["Male", "Female"], n_samples), "Age": np.random.randint(18, 70, n_samples),
+"Annual Income (k$)": np.round(income, 2),
+"Spending Score (1-100)": np.round(spending, 2),
+})
+df.to_csv("Mall_customers.csv", index=False)
+print("Mall_customers.csv created successfully!")
+
+#Step 2: Run Program 8 (Data Inspection, Elbow Plot & DBSCAN)
+
+import matplotlib.pyplot as plt import numpy as np
+import pandas as pd
+from sklearn.cluster import DBSCAN, KMeans
+
+# Load dataset
+df = pd.read_csv("Mall_customers.csv") print("Head:\n", df.head())
+print("Tail:\n", df.tail()) print("Shape:", df.shape)
+
+# Extract Annual Income (col 3) and Spending Score (col 4)
+X = df.iloc[:, [3, 4]].values
+
+# Raw data scatter plot
+plt.figure(figsize=(8, 5))
+plt.scatter(X[:, 0], X[:, 1], s=10, c="black") plt.xlabel("Annual Income")
+plt.ylabel("Spending Score") plt.title("Raw Customer Data") plt.show()
+
+# K-Means Elbow Method (WCSS) wcss = []
+for i in range(1, 11): kmeans = KMeans(
+n_clusters=i,
+init="k-means++", max_iter=300,
+n_init=10,
+random_state=42,
+)
+kmeans.fit(X)
+wcss.append(kmeans.inertia_)
+
+plt.figure(figsize=(8, 5))
+plt.plot(range(1, 11), wcss) plt.title("The Elbow Method")
+plt.xlabel("Number of clusters") plt.ylabel("WCSS")
+plt.show()
+
+# Fit DBSCAN
+dbscan = DBSCAN(eps=5, min_samples=5) labels = dbscan.fit_predict(X)
+print("Unique cluster labels (-1 is noise):", np.unique(labels))
+
+# Visualize DBSCAN clusters plt.figure(figsize=(8, 6))
+
+  #STEP 3:
+plt.scatter(X[labels == -1, 0], X[labels == -1, 1], s=10, c="black", label="Noise (-1)")
+plt.scatter(X[labels == 0, 0], X[labels == 0, 1], s=10, c="blue", label="Cluster 0")
+plt.scatter(X[labels == 1, 0], X[labels == 1, 1], s=10, c="red", label="Cluster 1")
+plt.scatter(X[labels == 2, 0], X[labels == 2, 1], s=10, c="green", label="Cluster 2")
+plt.scatter(X[labels == 3, 0], X[labels == 3, 1], s=10, c="brown", label="Cluster 3")
+plt.scatter(X[labels == 4, 0], X[labels == 4, 1], s=10, c="pink", label="Cluster 4")
+plt.scatter(X[labels == 5, 0], X[labels == 5, 1], s=10, c="yellow", label="Cluster 5")
+plt.scatter(X[labels == 6, 0], X[labels == 6, 1], s=10, c="silver", label="Cluster 6")
+plt.xlabel("Annual Income")
+plt.ylabel("Spending Score")
+plt.title("DBSCAN Clusters")
+plt.legend()
+plt.show()
+
+
+PROGRAM 9:DBSCAN ALGORITHM 
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+from sklearn.cluster import OPTICS
+from sklearn.datasets import make_blobs
+
+# Configuration options
+num_samples_total = 1000
+cluster_centers = [(3, 3), (7, 7)]
+num_classes = len(cluster_centers)
+epsilon = 2.0
+min_samples = 22
+cluster_method = "xi"
+metric = "minkowski"
+
+# Generate data
+X, y = make_blobs(
+    n_samples=num_samples_total,
+    centers=cluster_centers,
+    n_features=num_classes,
+    center_box=(0, 1),
+    cluster_std=0.5,
+    random_state=42,
+)
+
+# Compute OPTICS
+db = OPTICS(
+    max_eps=epsilon,
+    min_samples=min_samples,
+    cluster_method=cluster_method,
+    metric=metric,
+).fit(X)
+
+labels = db.labels_
+
+# Count clusters (excluding noise label -1) and noise points
+unique_labels = set(labels)
+no_clusters = len(unique_labels - {-1})
+no_noise = int(np.sum(labels == -1))
+print(f"Estimated no. of clusters: {no_clusters}")
+print(f"Estimated no. of noise points: {no_noise}")
+
+
+# Generate scatter plot for clustering result
+# (highlighting cluster 0, 1, and noise -1)
+
+colors = np.where(
+    labels == -1,
+    "black",
+    np.where(labels == 1, "#3b4cc0", "#b40426")
+)
+
+plt.figure(figsize=(8, 6))
+
+plt.scatter(X[:, 0], X[:, 1], c=colors, marker="o", s=20)
+
+plt.title("OPTICS clustering")
+plt.xlabel("Axis X[0]")
+plt.ylabel("Axis X[1]")
+plt.show()
+
+# Generate reachability plot
+reachability = db.reachability_[db.ordering_]
+plt.figure(figsize=(8, 5))
+
+plt.plot(reachability)
+plt.title("Reachability plot")
+plt.xlabel("Ordered sample index")
+plt.ylabel("Reachability distance")
+plt.show()
+   
+
+PROGRAM 10:MULTIPLE DATA VISUALIZATION
+
+import plotly.express as px
+
+# 1. Line chart using built-in Iris dataset
+df = px.data.iris()
+fig = px.line(
+    df,
+    y="sepal_width",
+    title="Iris - Sepal Width (Line Chart)"
+)
+
+fig.show()
+
+
+# 2. Grouped line chart by species
+
+fig = px.line(
+    df,
+    y="sepal_width",
+    line_group="species",
+    color="species",
+    title="Iris - Sepal Width by Species",
+)
+
+fig.show()
+
+
+# 3. Bar chart using built-in Tips dataset
+
+df = px.data.tips()
+fig = px.bar(
+    df,
+    x="day",
+    y="total_bill",
+    title="Tips - Total Bill by Day"
+)
+
+fig.show()
+
+
+# 4. Basic histogram of total_bill
+
+df = px.data.tips()
+fig = px.histogram(
+    df,
+    x="total_bill",
+    title="Tips - Total Bill Histogram"
+)
+
+fig.show()
+
+
+# 5. Overlaid percentage histogram grouped by sex
+
+df = px.data.tips()
+fig = px.histogram(
+    df,
+    x="total_bill",
+    color="sex",
+    nbins=50,
+    histnorm="percent",
+    barmode="overlay",
+    title="Tips - Total Bill (%) by Sex",
+)
+
+fig.show()
+
+
+# 6. Pie chart of total_bill by day
+
+df = px.data.tips()
+fig = px.pie(
+    df,
+    values="total_bill",
+    names="day",
+    title="Tips - Share of Total Bill by Day"
+)
+
+fig.show()
+
+
+# 7. Box plot of tip by day
+
+df = px.data.tips()
+fig = px.box(
+    df,
+    x="day",
+    y="tip",
+    title="Tips - Tip Distribution by Day (Box Plot)"
+)
+
+fig.show()
+
+
+# 8. Violin plot of tip by day
+
+df = px.data.tips()
+fig = px.violin(
+    df,
+    x="day",
+    y="tip",
+    title="Tips - Tip Distribution by Day (Violin Plot)"
+)
+
+fig.show()
+
+
+# 9. 3D scatter plot
+
+df = px.data.tips()
+fig = px.scatter_3d(
+    df,
+    x="total_bill",
+    y="sex",
+    z="tip",
+    color="day",
+    title="Tips - 3D Scatter (Total Bill, Sex, Tip)",
+)
+
+fig.show()
